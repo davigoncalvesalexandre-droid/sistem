@@ -229,6 +229,26 @@
       <button id="btn-enter" class="sys-btn w-full py-3 rounded-xl font-sys text-sm uppercase tracking-wider">Entrar no Sistema</button>
     </div>
   </div>
+  <!-- Quest de Penalidade (tela obrigatória) -->
+  <div id="penalty-screen" class="hidden" role="dialog" aria-modal="true" aria-labelledby="penalty-title" style="position:fixed;inset:0;z-index:55;overflow-y:auto;background:radial-gradient(circle at 50% 20%,#2a1220,#05070d 70%);padding:24px">
+    <div style="min-height:100%;display:flex;align-items:center;justify-content:center">
+      <div class="sys-panel w-full max-w-sm rounded-2xl p-6 space-y-4" style="width:100%;max-width:24rem;border-color:rgba(251,113,133,.4)">
+        <div class="text-center">
+          <div class="font-sys text-xs uppercase tracking-[0.3em] text-rose-300">Quest de Penalidade</div>
+          <h2 id="penalty-title" class="font-sys text-xl font-bold text-slate-100">Seu streak foi interrompido</h2>
+          <p id="penalty-info" class="text-xs text-slate-300"></p>
+        </div>
+        <div id="penalty-options" class="space-y-2"></div>
+        <div id="penalty-timer" class="font-sys text-4xl font-bold text-center text-sky-300" style="text-align:center"></div>
+        <button id="btn-penalty-start" class="w-full sys-btn py-3 rounded-xl font-sys text-sm uppercase" style="width:100%">Iniciar missão</button>
+        <button id="btn-penalty-done" class="hidden w-full sys-btn py-3 rounded-xl font-sys text-sm uppercase" style="width:100%">Concluir e recuperar streak</button>
+        <button id="btn-penalty-rest" class="w-full py-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 text-emerald-200 font-sys text-sm uppercase" style="width:100%">Estou com dor ou doente</button>
+        <p class="text-[11px] text-slate-400 text-center">Se a dor for forte ou não passar, avise um adulto e procure um profissional de saúde.</p>
+        <button id="btn-penalty-backup" class="w-full py-1 text-[11px] text-slate-500 underline" style="width:100%">Exportar backup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Container mobile-first otimizado para iPhone 12 -->
   <div class="w-full max-w-md min-h-dvh flex flex-col relative pb-24">
 
@@ -265,7 +285,6 @@
             <span id="daily-count">0 de 0 missões</span>
             <div class="flex gap-1.5">
               <button id="btn-open-rest" class="px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 font-sys text-[11px] uppercase">Descanso</button>
-              <button id="btn-simulate-miss" class="px-2.5 py-1 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-300 font-sys text-[11px] uppercase">Simular Falha</button>
             </div>
           </div>
         </div>
@@ -277,13 +296,6 @@
             <div class="text-[11px] text-emerald-200/80">Seu streak está protegido hoje. Foque em mobilidade e hidratação.</div>
           </div>
           <button id="btn-exit-rest" class="px-2.5 py-1.5 rounded-lg border border-emerald-400/40 text-emerald-200 text-[11px] font-sys uppercase shrink-0">Sair</button>
-        </div>
-
-        <!-- Banner Modo Recuperação -->
-        <div id="recovery-banner" class="hidden sys-panel rounded-2xl p-3.5 border-amber-400/40 bg-amber-950/30 space-y-2">
-          <div class="font-sys text-xs uppercase text-amber-300 font-bold">Missão de Recuperação</div>
-          <div id="recovery-text" class="text-[11px] text-amber-100/90"></div>
-          <button id="btn-accept-recovery" class="w-full py-1.5 rounded-lg bg-amber-400/20 border border-amber-400/40 text-amber-200 font-sys text-xs uppercase">Concluir Recuperação (+15 XP)</button>
         </div>
 
         <!-- Check-in Diário Expansível -->
@@ -723,6 +735,7 @@
       checkin: { sono: 3, energia: 3, estresse: 2, calibratedAt: '' },
       restMode: { active: false, checks: [false, false, false] },
       recovery: { active: false, task: '' },
+      penalty: { active: false, streak: 0, mission: 'corpo', endsAt: 0 },
       timer: { defaultSec: 90, remaining: 90, setsToday: 0 },
       nutrition: {
         targets: { kcal: 2300, protein: 105, carbs: 290, fat: 72, waterMl: 2500 },
@@ -791,6 +804,7 @@
           checkin: { ...base.checkin, ...(parsed.checkin || {}) },
           restMode: { ...base.restMode, ...(parsed.restMode || {}) },
           recovery: { ...base.recovery, ...(parsed.recovery || {}) },
+          penalty: { ...base.penalty, ...(parsed.penalty || {}) },
           timer: { ...base.timer, ...(parsed.timer || {}) },
           nutrition: {
             ...base.nutrition,
@@ -908,7 +922,9 @@
     // Streak: conta 1 por dia com missão cumprida ou dado registrado
     const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return todayKey(d); };
     function conferirStreak() {
-      if (state.lastActiveDay !== todayKey() && state.lastActiveDay !== ontem()) state.streak = 0;
+      if (state.lastActiveDay === todayKey() || state.lastActiveDay === ontem()) return;
+      if (state.streak > 0 && !state.penalty.active) state.penalty = { active: true, streak: state.streak, mission: 'corpo', endsAt: 0 };
+      state.streak = 0;
     }
     function registrarAtividade() {
       if (state.lastActiveDay === todayKey()) return;
@@ -946,8 +962,6 @@
       document.getElementById('daily-count').textContent = `${done} de ${total} missões`;
 
       document.getElementById('rest-banner').classList.toggle('hidden', !state.restMode.active);
-      document.getElementById('recovery-banner').classList.toggle('hidden', !state.recovery.active);
-      if (state.recovery.active) document.getElementById('recovery-text').textContent = state.recovery.task;
 
       const c = document.getElementById('quests-container');
       c.innerHTML = '';
@@ -1723,20 +1737,10 @@
       state.restMode.active = true;
       conferirStreak();
       if (state.streak) state.lastActiveDay = todayKey();
-      state.recovery.active = false;
       document.getElementById('modal-rest').classList.add('hidden');
       saveState(); renderQuests(); showToast('Modo Descanso ativo');
     });
     document.getElementById('btn-exit-rest').addEventListener('click', () => { state.restMode.active = false; saveState(); renderQuests(); });
-    document.getElementById('btn-simulate-miss').addEventListener('click', () => {
-      if (state.restMode.active) return showToast('Streak protegido no Modo Descanso');
-      state.recovery = { active: true, task: '10 min de mobilidade + 500 ml de água para restaurar o streak.' };
-      saveState(); renderQuests();
-    });
-    document.getElementById('btn-accept-recovery').addEventListener('click', () => {
-      state.recovery.active = false; state.xp += 15; saveState(); renderHeader(); renderQuests(); showToast('+15 XP'); registrarAtividade();
-    });
-
     // Ambiente e Editores do Plano
     document.getElementById('plan-env-select').addEventListener('change', e => {
       state.environment = e.target.value;
@@ -1971,7 +1975,8 @@
       if (n) { n.read = true; saveState(); renderAlerts(); }
     });
     document.getElementById('btn-log-weight-now').addEventListener('click', () => {
-      const w = Number(document.getElementById('m-peso').value) || Number(state.measures.peso) || 45;
+      const w = Number(document.getElementById('m-peso').value) || Number(state.measures.peso);
+      if (!w) return showToast('Informe o peso');
       const d = new Date();
       const date = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
       const ultimo = state.weightHistory[state.weightHistory.length - 1];
@@ -1982,26 +1987,27 @@
     });
     document.getElementById('btn-save-measures').addEventListener('click', () => {
       state.measures = {
-        idade: Number(document.getElementById('m-idade').value) || 16,
-        altura: Number(document.getElementById('m-altura').value) || 160,
-        peso: Number(document.getElementById('m-peso').value) || 45
+        idade: Number(document.getElementById('m-idade').value) || '',
+        altura: Number(document.getElementById('m-altura').value) || '',
+        peso: Number(document.getElementById('m-peso').value) || ''
       };
       saveState(); renderStatus(); showToast('Medidas salvas');
     });
     document.getElementById('support-phone').addEventListener('input', updateSupportLink);
-    document.getElementById('btn-export-backup').addEventListener('click', () => {
+    function exportarBackup() {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a'); a.href = url; a.download = `sistema-backup-${todayKey()}.json`; a.click();
       URL.revokeObjectURL(url);
-    });
+    }
+    document.getElementById('btn-export-backup').addEventListener('click', exportarBackup);
     document.getElementById('input-restore-backup').addEventListener('change', e => {
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = () => {
         try {
           state = { ...structuredClone(DEFAULT_STATE), ...JSON.parse(r.result) };
-          saveState(); renderAll(); showToast('Backup restaurado');
+          saveState(); location.reload();
         } catch { showToast('Arquivo inválido'); }
       };
       r.readAsText(f);
@@ -2015,9 +2021,88 @@
       n.weeklyLog = (n.weeklyLog || []).filter(d => !((d.day === 'Seg' && d.kcal === 2180) || (d.day === 'Ter' && d.kcal === 2250)));
       state.exemplosLimpos = true;
     }
+    // Quest de Penalidade
+    const MISSOES = {
+      corpo: { nome: 'Corpo', texto: 'Mobilidade e alongamento leve', min: 10 },
+      mente: { nome: 'Mente', texto: 'Estudo ou leitura', min: 15 },
+      criacao: { nome: 'Criação', texto: 'Violão ou escrita', min: 10 }
+    };
+    let penaltyInterval = null;
+    const faltamSeg = () => state.penalty.endsAt
+      ? Math.max(0, Math.ceil((state.penalty.endsAt - Date.now()) / 1000))
+      : MISSOES[state.penalty.mission].min * 60;
+
+    // Bloqueia o resto do app enquanto a penalidade estiver ativa
+    function travarApp(travado) {
+      document.querySelectorAll('body > div').forEach(el => {
+        if (!['penalty-screen', 'welcome', 'toast'].includes(el.id)) el.inert = travado;
+      });
+      document.body.style.overflow = travado ? 'hidden' : '';
+    }
+
+    function renderPenalty() {
+      const p = state.penalty;
+      document.getElementById('penalty-info').textContent = `Cumpra uma missão para recuperar seu streak de ${p.streak} ${p.streak === 1 ? 'dia' : 'dias'}.`;
+      document.getElementById('penalty-options').innerHTML = Object.entries(MISSOES).map(([id, m]) => `
+        <button data-mission="${id}" aria-pressed="${id === p.mission}" class="w-full rounded-xl px-3 py-2 text-left text-xs border" style="width:100%;text-align:left;border-color:${id === p.mission ? '#38bdf8' : '#334155'};background:${id === p.mission ? 'rgba(56,189,248,.16)' : 'transparent'}">
+          <b class="text-sky-200">${id === p.mission ? '● ' : '○ '}${m.nome} • ${m.min} min</b><br><span class="text-slate-400">${m.texto}</span>
+        </button>`).join('');
+      const s = faltamSeg();
+      document.getElementById('penalty-timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      document.getElementById('btn-penalty-start').classList.toggle('hidden', Boolean(p.endsAt));
+      document.getElementById('btn-penalty-done').classList.toggle('hidden', !(p.endsAt && s === 0));
+    }
+
+    function atualizarTempo() {
+      const s = faltamSeg();
+      document.getElementById('penalty-timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      if (state.penalty.endsAt && s === 0) {
+        clearInterval(penaltyInterval); penaltyInterval = null;
+        renderPenalty();
+      }
+    }
+
+    function abrirPenalidade() {
+      travarApp(true);
+      document.getElementById('penalty-screen').classList.remove('hidden');
+      renderPenalty();
+      clearInterval(penaltyInterval);
+      penaltyInterval = setInterval(atualizarTempo, 500);
+    }
+
+    function encerrarPenalidade(descanso) {
+      clearInterval(penaltyInterval); penaltyInterval = null;
+      state.streak = state.penalty.streak;
+      state.lastActiveDay = todayKey();
+      state.penalty = { active: false, streak: 0, mission: 'corpo', endsAt: 0 };
+      if (descanso) state.restMode.active = true;
+      saveState(); renderAll();
+      document.getElementById('penalty-screen').classList.add('hidden');
+      travarApp(false);
+      window.scrollTo(0, 0);
+      showToast(descanso ? 'Modo Descanso ativo. Melhoras!' : 'Streak recuperado');
+      if (!descanso && !state.checkin.calibratedAt) abrirCheckin();
+    }
+
+    document.getElementById('penalty-options').addEventListener('click', e => {
+      const b = e.target.closest('[data-mission]');
+      if (!b || b.dataset.mission === state.penalty.mission) return;
+      state.penalty.mission = b.dataset.mission;
+      state.penalty.endsAt = 0;
+      saveState(); renderPenalty();
+    });
+    document.getElementById('btn-penalty-start').addEventListener('click', () => {
+      state.penalty.endsAt = Date.now() + MISSOES[state.penalty.mission].min * 60000;
+      saveState(); abrirPenalidade();
+    });
+    document.getElementById('btn-penalty-done').addEventListener('click', () => { if (faltamSeg() === 0) encerrarPenalidade(false); });
+    document.getElementById('btn-penalty-rest').addEventListener('click', () => encerrarPenalidade(true));
+    document.getElementById('btn-penalty-backup').addEventListener('click', exportarBackup);
+
     conferirStreak();
     saveState();
     renderAll();
+    if (state.penalty.active) abrirPenalidade();
 
     // App deixado aberto: recarrega quando o dia mudar
     document.addEventListener('visibilitychange', () => {
@@ -2032,7 +2117,7 @@
       w.style.pointerEvents = 'none';
       setTimeout(() => {
         w.remove();
-        if (state.checkin.calibratedAt) return;
+        if (state.penalty.active || state.checkin.calibratedAt) return;
         abrirCheckin();
       }, 400);
     });
