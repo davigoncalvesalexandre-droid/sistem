@@ -229,6 +229,42 @@
       <button id="btn-enter" class="sys-btn w-full py-3 rounded-xl font-sys text-sm uppercase tracking-wider">Entrar no Sistema</button>
     </div>
   </div>
+  <!-- Cadastro inicial -->
+  <div id="signup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="signup-title" style="position:fixed;inset:0;z-index:50;overflow-y:auto;background:#05070d;padding:24px">
+    <form id="signup-form" class="sys-panel rounded-2xl p-5 space-y-3" style="max-width:24rem;margin:0 auto">
+      <h2 id="signup-title" class="font-sys text-xl font-bold text-sky-100">Criar seu perfil</h2>
+      <p class="text-[11px] text-slate-400">Fica salvo só neste aparelho.</p>
+      <label class="block text-xs text-slate-300">Nome ou apelido
+        <input id="su-name" required maxlength="24" class="sys-input w-full rounded-lg px-3 py-2 text-xs" /></label>
+      <label class="block text-xs text-slate-300">Idade
+        <input id="su-age" type="number" inputmode="numeric" required min="13" max="100" class="sys-input w-full rounded-lg px-3 py-2 text-xs" /></label>
+      <label id="su-guardian-row" class="hidden text-xs text-amber-200"><input id="su-guardian" type="checkbox" /> Um responsável sabe que uso o app e concorda</label>
+      <label class="block text-xs text-slate-300">Objetivo principal
+        <select id="su-goal" class="sys-input w-full rounded-lg px-3 py-2 text-xs">
+          <option>Criar uma rotina</option><option>Ganhar força</option><option>Melhorar o condicionamento</option><option>Ter mais foco</option>
+        </select></label>
+      <label class="block text-xs text-slate-300">Onde vai treinar
+        <select id="su-env" class="sys-input w-full rounded-lg px-3 py-2 text-xs">
+          <option value="Casa">Em casa</option><option value="Casa &amp; Praça">Casa e praça</option><option value="Academia">Academia</option>
+        </select></label>
+      <label class="block text-xs text-slate-300">Experiência com treino
+        <select id="su-level" class="sys-input w-full rounded-lg px-3 py-2 text-xs">
+          <option value="iniciante">Estou começando</option><option value="intermediario">Já treino há alguns meses</option>
+        </select></label>
+      <fieldset class="text-xs text-slate-300 space-y-1">
+        <legend>Crescimento mental (escolha pelo menos um)</legend>
+        <label class="block"><input type="checkbox" name="su-mind" value="leitura" checked /> Leitura</label>
+        <label class="block"><input type="checkbox" name="su-mind" value="estudo" /> Estudo</label>
+        <label class="block"><input type="checkbox" name="su-mind" value="respiracao" /> Respiração e calma</label>
+        <label class="block"><input type="checkbox" name="su-mind" value="escrita" /> Escrita</label>
+        <label class="block"><input type="checkbox" name="su-mind" value="musica" /> Música</label>
+      </fieldset>
+      <label class="block text-[11px] text-slate-300"><input id="su-ok" type="checkbox" required /> Entendi que os treinos são modelos gerais e não substituem um profissional. Se eu tiver dor, lesão ou problema de saúde, falo com um antes de treinar.</label>
+      <button type="submit" class="sys-btn w-full py-3 rounded-xl font-sys text-sm uppercase" style="width:100%">Criar meu plano</button>
+      <button id="su-cancel" type="button" class="hidden w-full py-2 text-xs text-slate-400" style="width:100%">Cancelar</button>
+    </form>
+  </div>
+
   <!-- Quest de Penalidade (tela obrigatória) -->
   <div id="penalty-screen" class="hidden" role="dialog" aria-modal="true" aria-labelledby="penalty-title" style="position:fixed;inset:0;z-index:55;overflow-y:auto;background:radial-gradient(circle at 50% 20%,#2a1220,#05070d 70%);padding:24px">
     <div style="min-height:100%;display:flex;align-items:center;justify-content:center">
@@ -578,6 +614,8 @@
           </div>
         </div>
 
+        <button id="btn-redo-signup" class="w-full py-2 rounded-xl border border-slate-700 text-slate-300 font-sys text-xs uppercase">Refazer cadastro</button>
+
         <!-- Backup & Suporte -->
         <div class="sys-panel rounded-2xl p-4 space-y-3">
           <div class="font-sys text-sm font-semibold uppercase text-sky-300">Backup &amp; Suporte</div>
@@ -721,6 +759,7 @@
     }
 
     const DEFAULT_STATE = {
+      onboarded: false,
       user: { name: 'Jogador' },
       environment: 'Casa & Praça',
       syncQuestsWithPlan: true,
@@ -799,6 +838,7 @@
         const merged = {
           ...base,
           ...parsed,
+          onboarded: parsed.onboarded ?? true,
           user: { ...base.user, ...(parsed.user || {}) },
           measures: { ...base.measures, ...(parsed.measures || {}) },
           checkin: { ...base.checkin, ...(parsed.checkin || {}) },
@@ -1108,22 +1148,22 @@
         waterMl: t.waterMl * 7
       };
 
-      document.getElementById('nutrition-targets-label').textContent = `Meta diária: ${t.kcal} kcal • ${t.protein}g P • ${t.carbs}g C • ${t.fat}g G`;
+      document.getElementById('nutrition-targets-label').textContent = t.kcal ? `Meta diária: ${t.kcal} kcal • ${t.protein}g P • ${t.carbs}g C • ${t.fat}g G` : 'Sem meta definida: registro do que você comeu';
       document.getElementById('water-summary').textContent = `${n.waterToday || 0} / ${t.waterMl}`;
       document.getElementById('protein-extra-summary').textContent = `+${n.proteinExtraToday || 0}g`;
 
       const remK = Math.max(0, t.kcal - today.kcal);
       const bar = (nome, val, meta, un) => `
         <div>
-          <div class="flex justify-between text-[11px]"><span class="text-slate-300">${nome}</span><span class="text-slate-400"><b class="text-slate-100">${val}</b> / ${meta} ${un}</span></div>
+          <div class="flex justify-between text-[11px]"><span class="text-slate-300">${nome}</span><span class="text-slate-400"><b class="text-slate-100">${val}</b>${meta ? ` / ${meta}` : ''} ${un}</span></div>
           <div class="h-1.5 mt-1 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-sky-400 rounded-full" style="width:${meta ? Math.min(100, (val / meta) * 100) : 0}%"></div></div>
         </div>`;
-      const linha = (nome, val, meta, un) => `<div class="flex justify-between"><span class="text-slate-400">${nome}</span><span>${val} / ${meta} ${un}</span></div>`;
+      const linha = (nome, val, meta, un) => `<div class="flex justify-between"><span class="text-slate-400">${nome}</span><span>${val}${meta ? ` / ${meta}` : ''} ${un}</span></div>`;
 
       document.getElementById('macros-summary-box').innerHTML = `
         <div class="text-center py-1">
-          <div class="font-sys text-3xl font-bold text-sky-300">${remK || '✓'}</div>
-          <div class="text-[11px] text-slate-400">${remK ? 'kcal faltando hoje' : 'meta de kcal batida'}</div>
+          <div class="font-sys text-3xl font-bold text-sky-300">${t.kcal ? remK || '✓' : today.kcal}</div>
+          <div class="text-[11px] text-slate-400">${!t.kcal ? 'kcal registradas hoje' : remK ? 'kcal faltando hoje' : 'meta de kcal batida'}</div>
         </div>
         <div class="space-y-2.5">
           ${bar('Calorias', today.kcal, t.kcal, 'kcal')}
@@ -1274,7 +1314,7 @@
         waterMl: t.waterMl * 7
       };
       const item = (icone, nome, val, meta, un) =>
-        `${icone} ${nome}: ${val} / ${meta} ${un}\n      ${val >= meta ? '✅ meta batida' : `faltam ${meta - val} ${un}`}`;
+        meta ? `${icone} ${nome}: ${val} / ${meta} ${un}\n      ${val >= meta ? '✅ meta batida' : `faltam ${meta - val} ${un}`}` : `${icone} ${nome}: ${val} ${un}`;
       const bloco = (titulo, v, m) => [
         titulo,
         item('🔥', 'Calorias', v.kcal, m.kcal, 'kcal'),
@@ -1312,7 +1352,7 @@
         if (tem(/lanche/)) return '🥪 Lanche\n\n• Pão com ovo ou frango\n• Uma fruta\n• Leite ou iogurte';
         if (tem(/jant/)) return '🌙 Jantar\n\n• Arroz ou batata\n• Ovos, frango ou carne\n• Legumes';
         const falta = Math.max(0, t.protein - hoje.protein);
-        return `🍎 Sua dieta hoje\n\n• Calorias: ${hoje.kcal} / ${t.kcal}\n• Proteína: ${hoje.protein} / ${t.protein} g\n\n${falta ? 'Para a próxima refeição, inclua uma fonte de proteína (ovos, frango, carne, leite ou feijão).' : 'Proteína do dia batida.'}\n\nPergunte sobre café, almoço, lanche ou jantar.`;
+        return `🍎 Sua dieta hoje\n\n• Calorias: ${hoje.kcal}${t.kcal ? ` / ${t.kcal}` : ''}\n• Proteína: ${hoje.protein}${t.protein ? ` / ${t.protein}` : ''} g\n\n${!t.protein ? 'Sem meta definida.' : falta ? 'Para a próxima refeição, inclua uma fonte de proteína (ovos, frango, carne, leite ou feijão).' : 'Proteína do dia batida.'}\n\nPergunte sobre café, almoço, lanche ou jantar.`;
       }
 
       if (assunto === 'treino') {
@@ -1487,11 +1527,11 @@
       }
 
       if (lower.includes('café') || lower.includes('cafe')) {
-        return 'Sugestão de café da manhã: 3 ovos inteiros + 60g de aveia com banana e canela + 500 ml de água. Bom equilíbrio de proteína e energia para Casa & Praça.';
+        return 'Sugestão de café da manhã: 3 ovos inteiros + 60g de aveia com banana e canela + 500 ml de água. Bom equilíbrio de proteína e energia.';
       }
 
       if (/(^|\s)(oi|olá|ola)(\s|[!,.?]|$)|tudo bem/.test(lower)) {
-        return 'Tudo certo por aqui, Jogador. Quer calcular suas macros, editar algum alimento de hoje ou ajustar seu treino de Casa & Praça?';
+        return 'Tudo certo por aqui, Jogador. Quer calcular suas macros, editar algum alimento de hoje ou ajustar seu treino?';
       }
 
       if (lower.includes('adapt')) {
@@ -1501,12 +1541,12 @@
         state.timer.remaining = 75;
         saveState();
         renderWorkout();
-        return 'Ajustei o descanso padrão do treino para 75s e sincronizei o cronômetro para manter o ritmo em Casa & Praça.';
+        return 'Ajustei o descanso padrão do treino para 75s e sincronizei o cronômetro para manter o ritmo.';
       }
 
       if (lower.includes('resum')) {
         const done = state.quests.filter(q => q.done).length;
-        return `Resumo: ${done}/${state.quests.length} quests concluídas, ${state.xp} XP, ${today.kcal}/${t.kcal} kcal hoje e ${state.nutrition.waterToday || 0}/${t.waterMl} ml de água.`;
+        return `Resumo: ${done}/${state.quests.length} quests concluídas, ${state.xp} XP, ${today.kcal}${t.kcal ? '/' + t.kcal : ''} kcal hoje e ${state.nutrition.waterToday || 0}/${t.waterMl} ml de água.`;
       }
 
       state.memory.push(text.slice(0, 90));
@@ -1548,7 +1588,7 @@
 
       const week = calcWeeklyMacros();
       const wt = state.nutrition.targets;
-      document.getElementById('weekly-macros').textContent = `Semana\nCalorias: ${week.kcal} / ${wt.kcal * 7} kcal\nProteína: ${week.protein} / ${wt.protein * 7} g\nÁgua: ${Math.round(week.waterMl / 100) / 10} L`;
+      document.getElementById('weekly-macros').textContent = `Semana\nCalorias: ${week.kcal}${wt.kcal ? ` / ${wt.kcal * 7}` : ''} kcal\nProteína: ${week.protein}${wt.protein ? ` / ${wt.protein * 7}` : ''} g\nÁgua: ${Math.round(week.waterMl / 100) / 10} L`;
 
       const hist = state.weightHistory;
       const delta = hist.length >= 2 ? (Number(hist[hist.length - 1].weight) - Number(hist[0].weight)).toFixed(1) : '0.0';
@@ -1880,10 +1920,10 @@
     document.getElementById('nutrition-edit').addEventListener('click', e => {
       if (e.target.id === 'btn-save-nutrition-targets') {
         pushAudit('Alterou metas de macros');
-        state.nutrition.targets.kcal = Number(document.getElementById('nt-kcal').value) || 2300;
-        state.nutrition.targets.protein = Number(document.getElementById('nt-p').value) || 105;
-        state.nutrition.targets.carbs = Number(document.getElementById('nt-c').value) || 290;
-        state.nutrition.targets.fat = Number(document.getElementById('nt-f').value) || 72;
+        state.nutrition.targets.kcal = Number(document.getElementById('nt-kcal').value) || 0;
+        state.nutrition.targets.protein = Number(document.getElementById('nt-p').value) || 0;
+        state.nutrition.targets.carbs = Number(document.getElementById('nt-c').value) || 0;
+        state.nutrition.targets.fat = Number(document.getElementById('nt-f').value) || 0;
         isEditingNutrition = false;
         syncNutritionWeeklySnapshot(); saveState(); renderNutrition(); renderStatus(); showToast('Metas salvas');
       }
@@ -2006,7 +2046,7 @@
       const r = new FileReader();
       r.onload = () => {
         try {
-          state = { ...structuredClone(DEFAULT_STATE), ...JSON.parse(r.result) };
+          state = { ...structuredClone(DEFAULT_STATE), onboarded: true, ...JSON.parse(r.result) };
           saveState(); location.reload();
         } catch { showToast('Arquivo inválido'); }
       };
@@ -2021,11 +2061,94 @@
       n.weeklyLog = (n.weeklyLog || []).filter(d => !((d.day === 'Seg' && d.kcal === 2180) || (d.day === 'Ter' && d.kcal === 2250)));
       state.exemplosLimpos = true;
     }
+    // Cadastro: monta um plano inicial geral (sem metas de calorias)
+    const MENTE = {
+      leitura: ['Leitura', 'Ler por 15 minutos', 'Intelecto'],
+      estudo: ['Estudo', 'Um bloco de 25 minutos sem distrações', 'Intelecto'],
+      respiracao: ['Pausa de calma', '5 minutos respirando devagar', 'Vitalidade'],
+      escrita: ['Escrita', 'Escrever sobre o seu dia por 10 minutos', 'Criatividade'],
+      musica: ['Música', 'Praticar por 15 minutos', 'Criatividade']
+    };
+    const ex = (name, sets, rest, note) => ({ name, sets, rest, note });
+    const TREINOS = {
+      'Casa': [ex('Flexão (pode ser com joelhos apoiados)', '3x6-10', '75s', 'Tronco firme'), ex('Agachamento livre', '3x10', '90s', 'Amplitude confortável'), ex('Ponte de glúteos', '3x12', '60s', 'Suba devagar'), ex('Prancha abdominal', '3x20s', '60s', 'Respiração constante')],
+      'Casa & Praça': [ex('Remada na barra baixa', '3x6-8', '90s', 'Controle na descida'), ex('Flexão inclinada no banco', '3x8-12', '75s', 'Tronco firme'), ex('Agachamento livre', '3x12', '90s', 'Amplitude confortável'), ex('Prancha abdominal', '3x25s', '60s', 'Respiração constante')],
+      'Academia': [ex('Leg press', '3x10-12', '90s', 'Carga leve para aprender'), ex('Puxada na frente', '3x10-12', '90s', 'Sem balançar'), ex('Supino na máquina', '3x10-12', '90s', 'Peça ajuste ao instrutor'), ex('Prancha abdominal', '3x25s', '60s', 'Respiração constante')]
+    };
+
+    function aplicarCadastro(d) {
+      const treino = structuredClone(TREINOS[d.env]);
+      if (d.level === 'iniciante') treino.forEach(e => e.sets = e.sets.replace(/^3x/, '2x'));
+      const mentes = d.mind.map(k => MENTE[k]);
+      state.user = { ...state.user, name: d.name, age: d.age, goal: d.goal, level: d.level, mind: d.mind };
+      state.measures.idade = d.age;
+      state.environment = d.env;
+      state.workoutGuide = { focus: `${d.goal} (${d.env})`, warmup: '5 minutos de mobilidade e movimento leve', restSec: 90, exercises: treino };
+      state.routine = [
+        { period: 'Manhã', what: 'Água e café da manhã', how: 'Começar o dia sem pressa' },
+        { period: 'Tarde', what: 'Treino (3 vezes por semana, em dias alternados)', how: 'Nos outros dias, caminhada ou alongamento' },
+        { period: 'Noite', what: mentes.map(m => m[0]).join(' e '), how: 'Reduzir telas antes de dormir' }
+      ];
+      state.phases = [{ title: 'Fase 1: Base', focus: d.goal, tasks: ['Cumprir a rotina na maioria dos dias', 'Aprender a técnica dos exercícios', 'Fazer o check-in diário'] }];
+      state.quests = [
+        { id: 'q1', title: 'Movimento do dia', desc: 'Treino ou, no dia de descanso, caminhada ou alongamento', period: 'Tarde', cat: 'Força', xp: 35, done: false },
+        { id: 'q2', title: 'Hidratação', desc: 'Beber água ao longo do dia', period: 'Manhã', cat: 'Vitalidade', xp: 15, done: false },
+        ...mentes.map((m, i) => ({ id: 'qm' + i, title: m[0], desc: m[1], period: 'Noite', cat: m[2], xp: 20, done: false }))
+      ];
+      // metas 0 = sem meta; quem tiver orientação de nutricionista preenche em "Metas"
+      if (!state.onboarded) {
+        Object.assign(state.nutrition.targets, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+        state.memory = [];
+        state.notifications = [{ id: 'n1', title: 'Perfil criado', body: 'Confira seu plano inicial na aba Plano.', time: 'Agora', read: false }];
+        state.chat = [{ role: 'sys', text: `Olá, ${d.name}. Posso registrar água e alimentos e mostrar seu treino e sua rotina.` }];
+      }
+      state.onboarded = true;
+    }
+
+    const campo = id => document.getElementById(id);
+    const menorDeIdade = () => Number(campo('su-age').value) < 18 && campo('su-age').value !== '';
+    function atualizarResponsavel() {
+      campo('su-guardian-row').classList.toggle('hidden', !menorDeIdade());
+      campo('su-guardian').required = menorDeIdade();
+    }
+    function abrirCadastro() {
+      const u = state.user;
+      if (state.onboarded) {
+        campo('su-name').value = u.name || '';
+        campo('su-age').value = u.age || state.measures.idade || '';
+        if (u.goal) campo('su-goal').value = u.goal;
+        if (u.level) campo('su-level').value = u.level;
+        if (TREINOS[state.environment]) campo('su-env').value = state.environment;
+        if (u.mind) document.querySelectorAll('[name="su-mind"]').forEach(c => c.checked = u.mind.includes(c.value));
+      }
+      campo('su-cancel').classList.toggle('hidden', !state.onboarded);
+      atualizarResponsavel();
+      campo('signup').classList.remove('hidden');
+    }
+    campo('su-age').addEventListener('input', atualizarResponsavel);
+    campo('su-cancel').addEventListener('click', () => campo('signup').classList.add('hidden'));
+    campo('btn-redo-signup').addEventListener('click', abrirCadastro);
+    campo('signup-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = campo('su-name').value.trim();
+      const mind = [...document.querySelectorAll('[name="su-mind"]:checked')].map(c => c.value);
+      if (!name) return showToast('Informe seu nome');
+      if (!mind.length) return showToast('Escolha ao menos uma atividade mental');
+      const refazendo = state.onboarded;
+      if (refazendo && !confirm('Isso troca treino, rotina, fases e quests. XP, streak e histórico continuam. Continuar?')) return;
+      if (refazendo) pushAudit('Refez o cadastro');
+      aplicarCadastro({ name, mind, age: Number(campo('su-age').value), goal: campo('su-goal').value, env: campo('su-env').value, level: campo('su-level').value });
+      saveState(); renderAll();
+      campo('signup').classList.add('hidden');
+      window.scrollTo(0, 0);
+      if (!state.checkin.calibratedAt) abrirCheckin();
+    });
+
     // Quest de Penalidade
     const MISSOES = {
       corpo: { nome: 'Corpo', texto: 'Mobilidade e alongamento leve', min: 10 },
       mente: { nome: 'Mente', texto: 'Estudo ou leitura', min: 15 },
-      criacao: { nome: 'Criação', texto: 'Violão ou escrita', min: 10 }
+      criacao: { nome: 'Criação', texto: 'Música, desenho ou escrita', min: 10 }
     };
     let penaltyInterval = null;
     const faltamSeg = () => state.penalty.endsAt
@@ -2117,6 +2240,7 @@
       w.style.pointerEvents = 'none';
       setTimeout(() => {
         w.remove();
+        if (!state.onboarded) return abrirCadastro();
         if (state.penalty.active || state.checkin.calibratedAt) return;
         abrirCheckin();
       }, 400);
