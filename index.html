@@ -239,6 +239,25 @@
       <label class="block text-xs text-slate-300">Idade
         <input id="su-age" type="number" inputmode="numeric" required min="13" max="100" class="sys-input w-full rounded-lg px-3 py-2 text-xs" /></label>
       <label id="su-guardian-row" class="hidden text-xs text-amber-200"><input id="su-guardian" type="checkbox" /> Um responsável sabe que uso o app e concorda</label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block text-xs text-slate-300">Peso (kg)
+          <input id="su-weight" type="number" step="0.1" required min="30" max="300" class="sys-input w-full rounded-lg px-3 py-2 text-xs" /></label>
+        <label class="block text-xs text-slate-300">Altura (cm)
+          <input id="su-height" type="number" required min="120" max="230" class="sys-input w-full rounded-lg px-3 py-2 text-xs" /></label>
+      </div>
+      <label class="block text-xs text-slate-300">Dias para treinar por semana
+        <select id="su-days" class="sys-input w-full rounded-lg px-3 py-2 text-xs"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+      <label class="block text-xs text-slate-300">Tempo por treino
+        <select id="su-min" class="sys-input w-full rounded-lg px-3 py-2 text-xs"><option value="15">15 minutos</option><option value="30" selected>30 minutos</option><option value="45">45 minutos</option><option value="60">60 minutos</option></select></label>
+      <label class="block text-xs text-slate-300">Horário livre para treinar
+        <select id="su-time" class="sys-input w-full rounded-lg px-3 py-2 text-xs"><option>Manhã</option><option selected>Tarde</option><option>Noite</option></select></label>
+      <div id="su-adult" class="hidden space-y-3">
+        <label class="block text-xs text-slate-300">Sexo (usado no cálculo de energia)
+          <select id="su-sex" class="sys-input w-full rounded-lg px-3 py-2 text-xs"><option value="">Prefiro não informar</option><option value="f">Feminino</option><option value="m">Masculino</option></select></label>
+        <label class="block text-xs text-slate-300">Alimentação
+          <select id="su-food" class="sys-input w-full rounded-lg px-3 py-2 text-xs"><option value="manter">Manter o peso</option><option value="perder">Perder peso com calma</option><option value="ganhar">Ganhar massa</option></select></label>
+        <label class="block text-[11px] text-slate-300"><input id="su-nocalc" type="checkbox" /> Não calcular metas (gravidez, amamentação, condição de saúde ou prefiro não ver calorias)</label>
+      </div>
       <label class="block text-xs text-slate-300">Objetivo principal
         <select id="su-goal" class="sys-input w-full rounded-lg px-3 py-2 text-xs">
           <option>Criar uma rotina</option><option>Ganhar força</option><option>Melhorar o condicionamento</option><option>Ter mais foco</option>
@@ -1925,6 +1944,7 @@
         state.nutrition.targets.carbs = Number(document.getElementById('nt-c').value) || 0;
         state.nutrition.targets.fat = Number(document.getElementById('nt-f').value) || 0;
         isEditingNutrition = false;
+        state.nutrition.manual = state.nutrition.targets.kcal > 0;
         syncNutritionWeeklySnapshot(); saveState(); renderNutrition(); renderStatus(); showToast('Metas salvas');
       }
     });
@@ -2024,6 +2044,7 @@
       else state.weightHistory.push({ date, weight: w });
       state.measures.peso = w;
       saveState(); renderStatus(); showToast(`Peso ${w} kg salvo`); registrarAtividade();
+      if (state.user.days) recalcularPlano();
     });
     document.getElementById('btn-save-measures').addEventListener('click', () => {
       state.measures = {
@@ -2031,7 +2052,7 @@
         altura: Number(document.getElementById('m-altura').value) || '',
         peso: Number(document.getElementById('m-peso').value) || ''
       };
-      saveState(); renderStatus(); showToast('Medidas salvas');
+      saveState(); renderStatus(); showToast('Medidas salvas'); recalcularPlano();
     });
     document.getElementById('support-phone').addEventListener('input', updateSupportLink);
     function exportarBackup() {
@@ -2076,28 +2097,75 @@
       'Academia': [ex('Leg press', '3x10-12', '90s', 'Carga leve para aprender'), ex('Puxada na frente', '3x10-12', '90s', 'Sem balançar'), ex('Supino na máquina', '3x10-12', '90s', 'Peça ajuste ao instrutor'), ex('Prancha abdominal', '3x25s', '60s', 'Respiração constante')]
     };
 
-    function aplicarCadastro(d) {
-      const treino = structuredClone(TREINOS[d.env]);
-      if (d.level === 'iniciante') treino.forEach(e => e.sets = e.sets.replace(/^3x/, '2x'));
+    const EXTRAS = {
+      'Casa': [ex('Afundo alternado', '3x8', '60s', 'Apoie-se se precisar'), ex('Superman no chão', '3x10', '60s', 'Sem forçar o pescoço')],
+      'Casa & Praça': [ex('Afundo alternado', '3x8', '60s', 'Apoie-se se precisar'), ex('Ponte de glúteos', '3x12', '60s', 'Suba devagar')],
+      'Academia': [ex('Remada na máquina', '3x10-12', '90s', 'Peito apoiado'), ex('Mesa flexora', '3x10-12', '60s', 'Movimento controlado')]
+    };
+    const imc = (peso, altura) => peso / (altura / 100) ** 2;
+
+    // Estimativa de referência, só para adultos (Mifflin-St Jeor)
+    function calcularMetas(d) {
+      if (d.age < 18 || d.nocalc) return null;
+      const ajusteSexo = d.sex === 'm' ? 5 : d.sex === 'f' ? -161 : -78;
+      const basal = 10 * d.weight + 6.25 * d.height - 5 * d.age + ajusteSexo;
+      const gasto = basal * ({ 2: 1.375, 3: 1.45, 4: 1.55, 5: 1.6 }[d.days]);
+      const indice = imc(d.weight, d.height);
+      const plano = d.food === 'perder' && indice < 23 ? 'manter' : d.food;
+      const kcal = Math.round(Math.max(basal, gasto * ({ manter: 1, perder: 0.85, ganhar: 1.1 }[plano])) / 10) * 10;
+      const protein = Math.round(1.6 * Math.min(d.weight, 27 * (d.height / 100) ** 2));
+      const fat = Math.round(kcal * 0.28 / 9);
+      const carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
+      return { kcal, protein, carbs, fat, waterMl: Math.min(3500, Math.round(d.weight * 35 / 100) * 100) };
+    }
+
+    function cardAlimentacao(d, metas) {
+      if (!metas) return { title: 'Alimentação', focus: 'Refeições completas, sem contar calorias', tasks: [
+        'Café, almoço, lanche e jantar, sem pular refeições',
+        'No prato: arroz, massa ou batata, feijão, uma proteína e legumes',
+        d.days >= 4 || d.min >= 45 ? 'Em dia de treino, faça um lanche antes e outro depois' : 'Em dia de treino, inclua um lanche com fruta',
+        'Água ao longo do dia. Para metas, procure um nutricionista'
+      ] };
+      const parte = (nome, p) => `${nome}: cerca de ${Math.round(metas.kcal * p / 10) * 10} kcal e ${Math.round(metas.protein * p)} g de proteína`;
+      return { title: 'Alimentação', focus: 'Estimativa de referência, não é prescrição', tasks: [parte('Café', 0.25), parte('Almoço', 0.35), parte('Lanche', 0.15), parte('Jantar', 0.25)] };
+    }
+
+    function montarPlano(d) {
+      const qtd = { 15: 3, 30: 4, 45: 5, 60: 6 }[d.min];
+      let series = d.min === 15 || d.level === 'iniciante' ? 2 : 3;
+      if (d.min === 60 && d.level !== 'iniciante') series = 4;
+      const treino = structuredClone([...TREINOS[d.env], ...EXTRAS[d.env]].slice(0, qtd));
+      treino.forEach(e => e.sets = e.sets.replace(/^3x/, `${series}x`));
+      // peso alto em relação à altura: variações com menos carga nas articulações
+      if (imc(d.weight, d.height) >= 30) treino.forEach(e => {
+        if (/^Flexão/.test(e.name)) Object.assign(e, { name: 'Flexão na parede', note: 'Corpo alinhado' });
+        if (/^Agachamento/.test(e.name)) Object.assign(e, { name: 'Sentar e levantar da cadeira', note: 'Cadeira firme' });
+        if (/^Afundo/.test(e.name)) Object.assign(e, { name: 'Elevação de panturrilha', note: 'Apoie-se na parede' });
+      });
       const mentes = d.mind.map(k => MENTE[k]);
-      state.user = { ...state.user, name: d.name, age: d.age, goal: d.goal, level: d.level, mind: d.mind };
-      state.measures.idade = d.age;
+      state.workoutGuide = { focus: `${d.goal}: ${d.min} min, ${d.days}x por semana`, warmup: `${d.min === 15 ? 3 : 5} minutos de mobilidade e movimento leve`, restSec: d.min === 15 ? 60 : 90, exercises: treino };
+      const dias = { 2: 'terça e quinta', 3: 'segunda, quarta e sexta', 4: 'segunda, terça, quinta e sexta', 5: 'segunda a sexta' }[d.days];
+      const blocos = { 'Manhã': ['Água e café da manhã'], 'Tarde': ['Estudos, trabalho e pausas'], 'Noite': [mentes.map(m => m[0]).join(' e ')] };
+      blocos[d.time].push(`Treino de ${d.min} min`);
+      state.routine = Object.entries(blocos).map(([period, l]) => ({ period, what: l.join(' + '), how: period === d.time ? `Treino: ${dias}. Nos outros dias, caminhada ou alongamento` : period === 'Noite' ? 'Reduzir telas antes de dormir' : 'Sem pressa' }));
+      const metas = calcularMetas(d);
+      if (!state.nutrition.manual) Object.assign(state.nutrition.targets, metas || { kcal: 0, protein: 0, carbs: 0, fat: 0, waterMl: 2500 });
+      state.phases = [{ title: 'Fase 1: Base', focus: d.goal, tasks: [`Treinar ${d.days} vezes por semana`, 'Aprender a técnica dos exercícios', 'Fazer o check-in diário'] },
+        cardAlimentacao(d, state.nutrition.manual ? state.nutrition.targets : metas)];
+    }
+
+    function aplicarCadastro(d) {
+      const primeiro = !state.onboarded;
+      state.user = { ...state.user, ...d };
+      state.measures = { idade: d.age, altura: d.height, peso: d.weight };
       state.environment = d.env;
-      state.workoutGuide = { focus: `${d.goal} (${d.env})`, warmup: '5 minutos de mobilidade e movimento leve', restSec: 90, exercises: treino };
-      state.routine = [
-        { period: 'Manhã', what: 'Água e café da manhã', how: 'Começar o dia sem pressa' },
-        { period: 'Tarde', what: 'Treino (3 vezes por semana, em dias alternados)', how: 'Nos outros dias, caminhada ou alongamento' },
-        { period: 'Noite', what: mentes.map(m => m[0]).join(' e '), how: 'Reduzir telas antes de dormir' }
-      ];
-      state.phases = [{ title: 'Fase 1: Base', focus: d.goal, tasks: ['Cumprir a rotina na maioria dos dias', 'Aprender a técnica dos exercícios', 'Fazer o check-in diário'] }];
+      montarPlano(state.user);
       state.quests = [
-        { id: 'q1', title: 'Movimento do dia', desc: 'Treino ou, no dia de descanso, caminhada ou alongamento', period: 'Tarde', cat: 'Força', xp: 35, done: false },
+        { id: 'q1', title: 'Movimento do dia', desc: `Treino de ${d.min} min ou, no descanso, caminhada`, period: d.time, cat: 'Força', xp: 35, done: false },
         { id: 'q2', title: 'Hidratação', desc: 'Beber água ao longo do dia', period: 'Manhã', cat: 'Vitalidade', xp: 15, done: false },
-        ...mentes.map((m, i) => ({ id: 'qm' + i, title: m[0], desc: m[1], period: 'Noite', cat: m[2], xp: 20, done: false }))
+        ...d.mind.map(k => MENTE[k]).map((m, i) => ({ id: 'qm' + i, title: m[0], desc: m[1], period: 'Noite', cat: m[2], xp: 20, done: false }))
       ];
-      // metas 0 = sem meta; quem tiver orientação de nutricionista preenche em "Metas"
-      if (!state.onboarded) {
-        Object.assign(state.nutrition.targets, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+      if (primeiro) {
         state.memory = [];
         state.notifications = [{ id: 'n1', title: 'Perfil criado', body: 'Confira seu plano inicial na aba Plano.', time: 'Agora', read: false }];
         state.chat = [{ role: 'sys', text: `Olá, ${d.name}. Posso registrar água e alimentos e mostrar seu treino e sua rotina.` }];
@@ -2105,11 +2173,24 @@
       state.onboarded = true;
     }
 
+    // Medidas novas na aba Status: recalcula o plano
+    function recalcularPlano() {
+      const m = state.measures, u = state.user;
+      if (!u.days) { showToast('Complete o cadastro para adaptar o plano'); return abrirCadastro(); }
+      if (!(m.idade >= 13 && m.altura >= 120 && m.peso >= 30)) return showToast('Confira idade, altura e peso');
+      if (m.idade < 18 && u.age >= 18) return abrirCadastro();
+      pushAudit('Plano recalculado pelas medidas');
+      Object.assign(u, { age: m.idade, height: m.altura, weight: m.peso });
+      montarPlano(u);
+      saveState(); renderAll(); showToast('Plano atualizado');
+    }
+
     const campo = id => document.getElementById(id);
     const menorDeIdade = () => Number(campo('su-age').value) < 18 && campo('su-age').value !== '';
     function atualizarResponsavel() {
       campo('su-guardian-row').classList.toggle('hidden', !menorDeIdade());
       campo('su-guardian').required = menorDeIdade();
+      campo('su-adult').classList.toggle('hidden', !(Number(campo('su-age').value) >= 18));
     }
     function abrirCadastro() {
       const u = state.user;
@@ -2121,6 +2202,12 @@
         if (TREINOS[state.environment]) campo('su-env').value = state.environment;
         if (u.mind) document.querySelectorAll('[name="su-mind"]').forEach(c => c.checked = u.mind.includes(c.value));
       }
+      const m = state.measures;
+      if (m.peso) campo('su-weight').value = m.peso;
+      if (m.altura) campo('su-height').value = m.altura;
+      if (m.idade) campo('su-age').value = m.idade;
+      ['days', 'min', 'time', 'sex', 'food'].forEach(k => { if (u[k] != null) campo('su-' + k).value = u[k]; });
+      campo('su-nocalc').checked = Boolean(u.nocalc);
       campo('su-cancel').classList.toggle('hidden', !state.onboarded);
       atualizarResponsavel();
       campo('signup').classList.remove('hidden');
@@ -2137,7 +2224,9 @@
       const refazendo = state.onboarded;
       if (refazendo && !confirm('Isso troca treino, rotina, fases e quests. XP, streak e histórico continuam. Continuar?')) return;
       if (refazendo) pushAudit('Refez o cadastro');
-      aplicarCadastro({ name, mind, age: Number(campo('su-age').value), goal: campo('su-goal').value, env: campo('su-env').value, level: campo('su-level').value });
+      aplicarCadastro({ name, mind, age: Number(campo('su-age').value), goal: campo('su-goal').value, env: campo('su-env').value, level: campo('su-level').value,
+        weight: Number(campo('su-weight').value), height: Number(campo('su-height').value), days: Number(campo('su-days').value), min: Number(campo('su-min').value),
+        time: campo('su-time').value, sex: campo('su-sex').value, food: campo('su-food').value, nocalc: campo('su-nocalc').checked });
       saveState(); renderAll();
       campo('signup').classList.add('hidden');
       window.scrollTo(0, 0);
